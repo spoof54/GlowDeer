@@ -1,0 +1,98 @@
+// Mise à jour en ligne depuis GitHub Releases (WiFi maison nécessaire).
+// Chaque version publiée porte, en fichiers joints :
+//   glowdeer.json                {"version": "1.4", "notes": "…"}
+//   glowdeer-<carte>.bin         un firmware par carte (supermini, xiao_c3, xiao_s3, esp32)
+// Les liens « releases/latest/download/… » de GitHub pointent toujours sur la dernière version.
+// Fabriqués par le workflow .github/workflows/publier.yml à chaque étiquette vX.Y poussée.
+// Le renne vérifie une fois par jour ; l'installation se lance depuis l'appli ou depuis Home Assistant.
+#pragma once
+#include <esp_http_client.h>
+#include <esp_https_ota.h>
+#include <esp_crt_bundle.h>
+
+#define URL_DEPOT "https://github.com/" DEPOT_GITHUB "/releases/latest/download/"
+
+struct { String derniere, notes, erreur; bool demandee = false, enCours = false; uint32_t tVerif = 0; } M;
+
+void etatMaj();
+void majDemander() { M.demandee = true; }
+
+static int compareVersions(const String& a, const String& b) {   // "1.10" > "1.9"
+  int i = 0, j = 0;
+  while (i < (int)a.length() || j < (int)b.length()) {
+    long x = 0, y = 0;
+    while (i < (int)a.length() && isDigit(a[i])) x = x * 10 + (a[i++] - '0');
+    while (j < (int)b.length() && isDigit(b[j])) y = y * 10 + (b[j++] - '0');
+    if (x != y) return x < y ? -1 : 1;
+    i++; j++;
+  }
+  return 0;
+}
+
+bool majDisponible() { return M.derniere.length() && compareVersions(M.derniere, VERSION_RENNE) > 0; }
+
+void remplirMaj(JsonObject d) {
+  d["installed_version"] = VERSION_RENNE;
+  d["latest_version"] = M.derniere.length() ? M.derniere : String(VERSION_RENNE);
+  d["title"] = "GlowDeer"; d["release_url"] = "https://github.com/" DEPOT_GITHUB "/releases/latest";
+  d["release_summary"] = M.notes.substring(0, 250);
+  d["in_progress"] = M.enCours;
+}
+
+static esp_http_client_config_t configHTTP(const char* url) {
+  esp_http_client_config_t c = {};
+  c.url = url; c.crt_bundle_attach = esp_crt_bundle_attach;
+  c.buffer_size = 4096; c.buffer_size_tx = 2048;          // GitHub renvoie vers des adresses très longues
+  c.timeout_ms = 10000; c.max_redirection_count = 5; c.keep_alive_enable = true;
+  return c;
+}
+
+static esp_err_t surDonnees(esp_http_client_event_t* e) {
+  String* s = (String*)e->user_data;
+  if (e->event_id == HTTP_EVENT_ON_CONNECTED) *s = "";    // nouvelle connexion (redirection) : on repart de zéro
+  else if (e->event_id == HTTP_EVENT_ON_DATA && s->length() < 4096) s->concat((const char*)e->data, e->data_len);
+  return ESP_OK;
+}
+
+bool majVerifier() {
+  M.tVerif = millis() | 1;
+  if (!strlen(DEPOT_GITHUB)) { M.erreur = "pas de dépôt"; return false; }
+  if (!reseauConnecte()) { M.erreur = "pas d'Internet (WiFi maison)"; return false; }
+  String corps;
+  esp_http_client_config_t c = configHTTP(URL_DEPOT "glowdeer.json");
+  c.event_handler = surDonnees; c.user_data = &corps;
+  esp_http_client_handle_t h = esp_http_client_init(&c);
+  esp_err_t r = esp_http_client_perform(h);
+  int st = esp_http_client_get_status_code(h);
+  esp_http_client_cleanup(h);
+  if (r != ESP_OK || st != 200) { M.erreur = r != ESP_OK ? String(esp_err_to_name(r)) : "GitHub " + String(st); return false; }
+  JsonDocument d;
+  if (deserializeJson(d, corps)) { M.erreur = "glowdeer.json illisible"; return false; }
+  M.derniere = d["version"] | ""; M.notes = d["notes"] | ""; M.erreur = "";
+  Serial.printf("dernière version : %s (installée %s)\n", M.derniere.c_str(), VERSION_RENNE);
+  etatMaj();
+  return true;
+}
+
+void majInstaller() {
+  if (!reseauConnecte()) { M.erreur = "pas d'Internet (WiFi maison)"; return; }
+  M.enCours = true; etatMaj(); mqtt.loop();
+  const bool yeux = yeuxVisibles();
+  if (yeux) fermerYeux();
+  majNez(0, false);
+  esp_http_client_config_t c = configHTTP(URL_DEPOT "glowdeer-" CARTE_NOM ".bin");
+  c.timeout_ms = 20000;
+  esp_https_ota_config_t o = {};
+  o.http_config = &c;
+  Serial.println("mise à jour en ligne…");
+  esp_err_t r = esp_https_ota(&o);
+  if (r == ESP_OK) { Serial.println("mise à jour OK, redémarrage"); delay(300); ESP.restart(); }
+  M.erreur = esp_err_to_name(r); M.enCours = false; etatMaj();
+  Serial.printf("mise à jour : échec %s\n", M.erreur.c_str());
+  if (yeux) ouvrirYeux();
+}
+
+void majBoucle() {
+  if (M.demandee) { M.demandee = false; majInstaller(); return; }
+  if (reseauConnecte() && millis() > 60000 && (M.tVerif == 0 || millis() - M.tVerif > 86400000UL)) majVerifier();
+}
