@@ -42,7 +42,7 @@ void remplirMaj(JsonObject d) {
 static esp_http_client_config_t configHTTP(const char* url) {
   esp_http_client_config_t c = {};
   c.url = url; c.crt_bundle_attach = esp_crt_bundle_attach;
-  c.buffer_size = 4096; c.buffer_size_tx = 2048;          // GitHub renvoie vers des adresses très longues
+  c.buffer_size = 6144; c.buffer_size_tx = 4096;          // GitHub redirige vers des adresses de ~1 500 caractères
   c.timeout_ms = 10000; c.max_redirection_count = 5; c.keep_alive_enable = true;
   return c;
 }
