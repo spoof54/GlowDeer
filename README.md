@@ -1,17 +1,20 @@
-# GlowDeer
+# GlowEyes
 
-Animated eyes and a glowing nose for a 3D-printed reindeer: two round GC9A01 screens (240×240) behind thermoformed domes, one WS2812B LED in the nose, an ESP32 in the head, and a phone web app over the reindeer's own WiFi hotspot. No app to install, no cloud.
+![GlowEyes](docs/banniere.png)
+
+Animated eyes for 3D-printed creatures (a reindeer, an Easter bunny, more to come): two round GC9A01 screens (240×240) behind thermoformed domes, an optional WS2812B LED in the nose, an ESP32 in the head, and a phone web app over the creature's own WiFi hotspot. No app to install, no cloud.
 
 *Français plus bas.*
 
 ## Features
 
-- **Realistic eyes**: textured iris sliding over a fixed eye-white, cornea highlights, rounded eyelids, saccades and micro-saccades, breathing pupil, single and double blinks, wink. Two other styles: glossy dark eye and cartoon.
+- **Three eye styles**: realistic (textured iris, cornea highlights, rounded eyelids), manga (big glossy iris) and chibi (dark sparkly eyes). Happy « ^ ^ » eyes and a heart on the wink in the manga and chibi styles.
+- **Creatures**: side eyes (reindeer, mirrored gaze towards the nose) or front eyes (bunny, both eyes look the same way). Name and creature are set in the app.
+- **Lifelike gaze**: saccades and micro-saccades, breathing pupil, single and double blinks, three moods (calm, normal, lively).
 - **8 iris colours** (brown, hazel, green, blue, grey, violet, pink, gold) plus any custom colour.
 - **Glowing nose**: colour, brightness, effects (steady, pulse, blink, flicker, rainbow).
-- **GlowDeer web app** (FR/EN): join the `GlowDeer` WiFi, the page opens by itself (captive portal, or http://192.168.4.1).
-- **Animation settings**: gaze liveliness and range, blink rate, pupil size.
-- **Schedule**: up to 4 time slots with week days and time zone. Time comes from the internet (home WiFi) or from the phone. Between slots, the reindeer deep-sleeps when nothing can reach it.
+- **GlowEyes web app** (FR/EN): join the `GlowEyes` WiFi, the page opens by itself (captive portal, or http://192.168.4.1).
+- **Schedule**: up to 4 time slots with week days and time zone. Time comes from the internet (home WiFi) or from the phone. Between slots, the creature deep-sleeps when nothing can reach it.
 - **Home Assistant**: home WiFi and MQTT are set in the app; MQTT discovery creates lights, buttons, selects, numbers, a schedule switch and a firmware update entity.
 - **Online updates** from this repository's GitHub releases (app or Home Assistant), or upload a `.bin` from the browser.
 - Optional AM312 motion sensor (sleep and wake-up) and battery measurement (low-battery shutdown).
@@ -34,13 +37,13 @@ pip install platformio
 pio run -e xiao_c3 -t upload
 ```
 
-Or flash the `glowdeer-<board>-complete.bin` file of a [release](../../releases/latest) at address `0x0` with esptool or an ESP web flasher.
+Or flash the `…-<board>-complete.bin` file of a [release](../../releases/latest) at address `0x0` with esptool or an ESP web flasher.
 
 On first power-up each screen shows a green arrow and the letter G (left) or D (right): adjust `ROTATION_G/D`, `SENS_G/D` and `PIN_CS_G/D` if needed.
 
 ## Releases
 
-Each release holds `glowdeer.json` (version and notes, checked once a day by the reindeers) and one `glowdeer-<board>.bin` per board for online updates.
+Each release holds `gloweyes.json` (version and notes, checked once a day by each creature) and one `gloweyes-<board>.bin` per board for online updates.
 
 ## Credits
 
@@ -50,9 +53,9 @@ Designed for the *Rentier 75cm NoAMS* reindeer by O.HA 3D on MakerWorld. The rei
 
 ## En français
 
-Yeux animés et nez lumineux pour un renne imprimé en 3D : deux écrans ronds GC9A01 derrière des dômes thermoformés, une LED WS2812B dans le nez, un ESP32 dans la tête, et une appli web sur le téléphone par le WiFi du renne (« GlowDeer »). Rien à installer, aucun cloud.
+Yeux animés pour créatures imprimées en 3D (un renne, un lapin de Pâques, d'autres à venir) : deux écrans ronds GC9A01 derrière des dômes thermoformés, une LED WS2812B facultative dans le nez, un ESP32 dans la tête, et une appli web sur le téléphone par le WiFi de la créature (« GlowEyes »). Rien à installer, aucun cloud.
 
-L'appli règle les yeux (8 teintes ou couleur libre, style, animation), le nez, la programmation horaire, le WiFi maison et Home Assistant (MQTT, découverte automatique), et installe les mises à jour publiées ici. Cartes : XIAO ESP32-C3 (chargeur intégré), ESP32-S3, ESP32 classique. Réglages de câblage dans `src/config.h`.
+L'appli règle la créature et son nom, les yeux (8 teintes ou couleur libre, style réaliste, manga ou chibi, caractère du regard), le nez, la programmation horaire, le WiFi maison et Home Assistant (MQTT, découverte automatique), et installe les mises à jour publiées ici. Cartes : XIAO ESP32-C3 (chargeur intégré), ESP32-S3, ESP32 classique. Réglages de câblage dans `src/config.h`.
 
 ## License
 
