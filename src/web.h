@@ -41,6 +41,7 @@ static void envoyerEtat() {
   }
   JsonArray e = d["effets"].to<JsonArray>(); for (int i = 0; i < NB_NEZ_EFFETS; i++) e.add(NEZ_EFFETS[i]);
   if (PIN_VBAT >= 0) d["batterie"] = vbat_mV();
+  d["memoire"] = ESP.getFreeHeap(); d["bloc"] = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);   // diagnostic : RAM libre
   d["pa_min"] = batterieExterne() ? 0 : PA_DUREE_MIN; d["pa"] = paOn;
   String out; serializeJson(d, out);
   srv.sendHeader("Cache-Control", "no-store");

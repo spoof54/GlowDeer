@@ -84,12 +84,12 @@ static void IRAM_ATTR bandeKawaii(uint16_t* buf, int oy, int fin) {
       const int p4 = PROF4[x], eh4 = yh4 - p4, eb4 = yb4 + p4;
       const int qh = eh4 - yc4, qb = yc4 - eb4;                        // > 0 : au-dessus du bord haut / sous le bord bas
       if (qh > LASH + 2 || qb > 2) { ligne[x] = pk(K.paup[0], K.paup[1], K.paup[2]); continue; }
-      // contenu de l'œil
+      // contenu de l'œil, découpé par son contour : l'iris ne déborde jamais sur la paupière quand il regarde en bas
       const int as = ellCov(K.scl, x, y);
-      r = K.paup[0]; g = K.paup[1]; b = K.paup[2];
-      if (as) mel(r, g, b, K.blanc[0], K.blanc[1], K.blanc[2], as);
-      if (!K.chibi) { const int a = ellCov(K.contour, x, y); if (a) mel(r, g, b, K.cont[0], K.cont[1], K.cont[2], a); }
+      r = K.blanc[0]; g = K.blanc[1]; b = K.blanc[2];
       int ai = 0;
+      if (as) {
+      if (!K.chibi) { const int a = ellCov(K.contour, x, y); if (a) mel(r, g, b, K.cont[0], K.cont[1], K.cont[2], a); }
       if (vIr) { ai = ellCov(K.iris, x, y); if (ai) mel(r, g, b, K.ir[v][0], K.ir[v][1], K.ir[v][2], ai); }
       if (K.coeur) {                                                   // pupille en cœur : deux lobes + pointe
         int a = max(ellCov(K.lobeG, x, y), ellCov(K.lobeD, x, y));
@@ -110,6 +110,8 @@ static void IRAM_ATTR bandeKawaii(uint16_t* buf, int oy, int fin) {
           if (a) mel(r, g, b, 255, 255, 255, a);
         }
       }
+      }
+      if (as < 256) { mel(r, g, b, K.paup[0], K.paup[1], K.paup[2], 256 - as); ai = ai * as >> 8; }
       if (qh > -92 && !K.chibi) {                                       // ombre douce sous les cils
         const int s = -qh; if (s >= 0 && s < 92) { const int o = 128 + (OMBRE[s] >> 1); r = r * o >> 8; g = g * o >> 8; b = b * o >> 8; }
       }

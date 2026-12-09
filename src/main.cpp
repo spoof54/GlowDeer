@@ -116,16 +116,16 @@ static inline uint16_t pk(int r, int g, int b) {
 }
 
 // Teinte de l'iris : bord sombre, milieu, collerette claire (même calcul que outils/oeil_realiste.py).
-// La forme (fondu, collerette, limbe, bord) ne dépend pas de la couleur : calculée une fois, puis la couleur
-// se recalcule en entiers, assez vite pour l'arc-en-ciel qui change de teinte à chaque image.
-static uint16_t RAD_TT[RAD_N]; static uint8_t RAD_CO[RAD_N];
+// La forme (fondu, collerette) ne dépend pas de la couleur : tables en flash (forme_iris.h, pas de RAM prise),
+// la couleur se recalcule en entiers, assez vite pour l'arc-en-ciel qui change de teinte à chaque image.
+#include "forme_iris.h"
+static_assert(FORME_IRIS_N == RAD_N, "forme_iris.h périmé : relancer outils/exporter_forme_iris.py");
 void appliquerTeinte(const uint8_t* t9) {
   static bool forme = false;
-  if (!forme) {
+  if (!forme) {                                                         // limbe et bord : une fois au démarrage
     forme = true;
     for (int q = 0; q < RAD_N; q++) {
       float rn = 2 * sqrtf(q + 0.5f) / TX_R;
-      RAD_TT[q] = lroundf(256 * lisse((rn - 0.35f) / 0.6f)); RAD_CO[q] = lroundf(256 * 0.35f * expf(-sq((rn - 0.48f) / 0.07f)));
       RAD[q].limbe = lroundf(255 * lisse((rn - 0.80f) / 0.14f)); RAD[q].alpha = lroundf(255 * (1 - lisse((rn - 0.975f) / 0.035f)));
     }
     int q = 0;
@@ -134,7 +134,7 @@ void appliquerTeinte(const uint8_t* t9) {
   }
   for (int q = 0; q < RAD_N; q++) {
     const int tt = RAD_TT[q], co = RAD_CO[q]; int c[3];
-    for (int i = 0; i < 3; i++) c[i] = constrain((t9[3 + i] * (256 - tt) + t9[i] * tt + (t9[6 + i] - t9[3 + i]) * co + 128) >> 8, 0, 255);
+    for (int i = 0; i < 3; i++) c[i] = constrain((t9[3 + i] * (255 - tt) + t9[i] * tt + (t9[6 + i] - t9[3 + i]) * co + 127) / 255, 0, 255);
     RAD[q].r = c[0]; RAD[q].g = c[1]; RAD[q].b = c[2];
   }
 }
