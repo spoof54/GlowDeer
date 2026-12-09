@@ -112,7 +112,7 @@ static void annoncerLumiere(const char* nom, const char* cle, const char* const*
   d["brightness"] = true; d["supported_color_modes"].to<JsonArray>().add("rgb"); d["icon"] = icone;
   d["effect"] = true; JsonArray e = d["effect_list"].to<JsonArray>();
   for (int i = 0; i < n; i++) e.add(effets[i]);
-  if (perso) e.add("personnalisée");
+  if (perso) { e.add("arc-en-ciel"); e.add("personnalisée"); }
   annoncer("light", cle, d);
 }
 

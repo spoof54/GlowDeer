@@ -116,18 +116,27 @@ static inline uint16_t pk(int r, int g, int b) {
 }
 
 // Teinte de l'iris : bord sombre, milieu, collerette claire (même calcul que outils/oeil_realiste.py).
+// La forme (fondu, collerette, limbe, bord) ne dépend pas de la couleur : calculée une fois, puis la couleur
+// se recalcule en entiers, assez vite pour l'arc-en-ciel qui change de teinte à chaque image.
+static uint16_t RAD_TT[RAD_N]; static uint8_t RAD_CO[RAD_N];
 void appliquerTeinte(const uint8_t* t9) {
-  for (int q = 0; q < RAD_N; q++) {
-    float rn = 2 * sqrtf(q + 0.5f) / TX_R;
-    float tt = lisse((rn - 0.35f) / 0.6f), coll = 0.35f * expf(-sq((rn - 0.48f) / 0.07f));
-    float c[3];
-    for (int i = 0; i < 3; i++) c[i] = constrain(t9[3 + i] * (1 - tt) + t9[i] * tt + (t9[6 + i] - t9[3 + i]) * coll, 0.f, 255.f);
-    RAD[q] = {(uint8_t)lroundf(c[0]), (uint8_t)lroundf(c[1]), (uint8_t)lroundf(c[2]),
-              (uint8_t)lroundf(255 * lisse((rn - 0.80f) / 0.14f)), (uint8_t)lroundf(255 * (1 - lisse((rn - 0.975f) / 0.035f)))};
+  static bool forme = false;
+  if (!forme) {
+    forme = true;
+    for (int q = 0; q < RAD_N; q++) {
+      float rn = 2 * sqrtf(q + 0.5f) / TX_R;
+      RAD_TT[q] = lroundf(256 * lisse((rn - 0.35f) / 0.6f)); RAD_CO[q] = lroundf(256 * 0.35f * expf(-sq((rn - 0.48f) / 0.07f)));
+      RAD[q].limbe = lroundf(255 * lisse((rn - 0.80f) / 0.14f)); RAD[q].alpha = lroundf(255 * (1 - lisse((rn - 0.975f) / 0.035f)));
+    }
+    int q = 0;
+    while (q < RAD_N && RAD[q].alpha == 255) q++;
+    RAD_OPAQUE = min(q << 4, 4 * (TX_R + 1) * (TX_R + 1));
   }
-  int q = 0;
-  while (q < RAD_N && RAD[q].alpha == 255) q++;
-  RAD_OPAQUE = min(q << 4, 4 * (TX_R + 1) * (TX_R + 1));
+  for (int q = 0; q < RAD_N; q++) {
+    const int tt = RAD_TT[q], co = RAD_CO[q]; int c[3];
+    for (int i = 0; i < 3; i++) c[i] = constrain((t9[3 + i] * (256 - tt) + t9[i] * tt + (t9[6 + i] - t9[3 + i]) * co + 128) >> 8, 0, 255);
+    RAD[q].r = c[0]; RAD[q].g = c[1]; RAD[q].b = c[2];
+  }
 }
 void teinteRGB(uint8_t r, uint8_t g, uint8_t b) {                     // teinte quelconque (sélecteur de couleur)
   float m = max(1, max((int)r, max((int)g, (int)b))), c[3] = {r * 150 / m, g * 150 / m, b * 150 / m};
@@ -393,17 +402,30 @@ int vbat_mV() {
 }
 
 // ------------------------------------------------------------------ couleur des yeux, clignements
-int teinteIdx = TEINTE_YEUX;                                           // -1 = couleur libre
-uint8_t teintePerso[3] = {120, 60, 160};
+const int TEINTE_PERSO = -1, TEINTE_ARC = -2;                         // couleur libre, arc-en-ciel
+int teinteIdx = TEINTE_YEUX;
+uint8_t teintePerso[3] = {120, 60, 160}, teinteArc[3] = {255, 0, 0};
 
 void couleurYeux(uint8_t* c) {
   if (teinteIdx >= 0) for (int i = 0; i < 3; i++) c[i] = TEINTE_RGB[teinteIdx][3 + i];
-  else memcpy(c, teintePerso, 3);
+  else memcpy(c, teinteIdx == TEINTE_ARC ? teinteArc : teintePerso, 3);
 }
 void choisirTeinte(int i) { teinteIdx = constrain(i, 0, NB_TEINTES - 1); appliquerTeinte(TEINTE_RGB[teinteIdx]); }
 void choisirRGB(uint8_t r, uint8_t g, uint8_t b) {
-  teinteIdx = -1; teintePerso[0] = r; teintePerso[1] = g; teintePerso[2] = b; teinteRGB(r, g, b);
+  teinteIdx = TEINTE_PERSO; teintePerso[0] = r; teintePerso[1] = g; teintePerso[2] = b; teinteRGB(r, g, b);
 }
+void majArcEnCiel(uint32_t t) {                                        // arc-en-ciel : un tour de couleurs en ARC_YEUX_MS
+  if (teinteIdx != TEINTE_ARC) return;
+  const uint32_t h = (t % ARC_YEUX_MS) * 1536 / ARC_YEUX_MS, f = h & 255;   // 6 secteurs de 256
+  uint8_t c[3];
+  switch (h >> 8) {
+    case 0: c[0] = 255; c[1] = f; c[2] = 0; break;       case 1: c[0] = 255 - f; c[1] = 255; c[2] = 0; break;
+    case 2: c[0] = 0; c[1] = 255; c[2] = f; break;       case 3: c[0] = 0; c[1] = 255 - f; c[2] = 255; break;
+    case 4: c[0] = f; c[1] = 0; c[2] = 255; break;       default: c[0] = 255; c[1] = 0; c[2] = 255 - f;
+  }
+  memcpy(teinteArc, c, 3); teinteRGB(c[0], c[1], c[2]);
+}
+void choisirArcEnCiel() { teinteIdx = TEINTE_ARC; majArcEnCiel(millis()); }
 void cligner() { if (E.clign < 0) E.prochainClign = millis(); }
 void clinDoeil() { if (!E.clinEnCours) { E.clinEnCours = true; E.tClin = millis(); } }
 
@@ -510,7 +532,9 @@ void setup() {
   for (int h : {240, 120, 80, 60, 40}) if (img.createSprite(240, h)) { BANDE = h; break; }    // le plus grand sprite possible
   charger();
   preparerStyle2();
-  if (teinteIdx >= 0) choisirTeinte(teinteIdx); else choisirRGB(teintePerso[0], teintePerso[1], teintePerso[2]);
+  if (teinteIdx >= 0) choisirTeinte(teinteIdx);
+  else if (teinteIdx == TEINTE_ARC) choisirArcEnCiel();
+  else choisirRGB(teintePerso[0], teintePerso[1], teintePerso[2]);
 #if PIN_PIR >= 0
   pinMode(PIN_PIR, INPUT);
 #endif
@@ -564,6 +588,7 @@ void loop() {
   }
   majNez(t, !E.endormi);
   if (!yeuxVisibles()) return;
+  majArcEnCiel(t);
   majRegard2(t / 1000.f);
   majPaupieres(t, repos);
   if (E.clinEnCours) {                                                 // clin d'œil : 120 ms fermeture, 180 ms tenu, 220 ms ouverture

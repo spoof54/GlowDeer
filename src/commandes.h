@@ -1,5 +1,5 @@
 // Commandes communes à Home Assistant (MQTT) et à l'appli web GlowEyes : même JSON des deux côtés.
-//   yeux : {"state":"ON"|"OFF", "brightness":8..255, "effect":"brun"|..., "color":{"r":..,"g":..,"b":..}}
+//   yeux : {"state":"ON"|"OFF", "brightness":8..255, "effect":"brun"|...|"arc-en-ciel", "color":{"r":..,"g":..,"b":..}}
 //   nez  : {"state":"ON"|"OFF", "brightness":1..255, "effect":"pulsation"|..., "color":{"r":..,"g":..,"b":..}}
 #pragma once
 #include <ArduinoJson.h>
@@ -10,6 +10,7 @@ void etatNez();
 void commandeYeux(JsonVariantConst d) {
   if (d["effect"].is<const char*>()) {
     for (int i = 0; i < NB_TEINTES; i++) if (strcmp(d["effect"], TEINTE_NOM[i]) == 0) choisirTeinte(i);
+    if (strcmp(d["effect"], "arc-en-ciel") == 0) choisirArcEnCiel();
   } else if (d["color"].is<JsonObjectConst>()) choisirRGB(d["color"]["r"], d["color"]["g"], d["color"]["b"]);
   if (d["brightness"].is<int>()) { E.lum = constrain(d["brightness"].as<int>(), 8, 255); if (E.yeuxOn && !E.endormi) luminosite(E.lum); }
   if (d["state"].is<const char*>()) allumerYeux(strcmp(d["state"], "ON") == 0);
@@ -28,7 +29,7 @@ void remplirYeux(JsonObject d) {
   uint8_t c[3]; couleurYeux(c);
   d["state"] = E.yeuxOn ? "ON" : "OFF"; d["brightness"] = E.lum; d["color_mode"] = "rgb";
   d["color"]["r"] = c[0]; d["color"]["g"] = c[1]; d["color"]["b"] = c[2];
-  d["effect"] = teinteIdx >= 0 ? TEINTE_NOM[teinteIdx] : "personnalisée";
+  d["effect"] = teinteIdx >= 0 ? TEINTE_NOM[teinteIdx] : teinteIdx == TEINTE_ARC ? "arc-en-ciel" : "personnalisée";
 }
 
 // animation : {"caractere": 0..2 ou "calme" | "normal" | "vif", "style": 0..2 ou "réaliste" | "manga" | "chibi"}

@@ -68,6 +68,7 @@
 // ---- Yeux --------------------------------------------------------------------------------
 // Œil réaliste : iris texturé qui glisse sur un blanc d'œil fixe, reflets de cornée, paupières à bord arrondi.
 // Textures : outils/oeil_realiste.py puis outils/exporter_textures.py (régénère src/textures_oeil.h)
+#define ARC_YEUX_MS     20000      // mode arc-en-ciel des yeux : durée d'un tour de couleurs (ms)
 #define TEINTE_YEUX     0          // premier démarrage : 0 brun, 1 noisette, 2 vert, 3 bleu, 4 gris, 5 violet, 6 rose, 7 or
 #define STYLE_YEUX      0          // premier démarrage : 0 réaliste, 1 manga, 2 chibi
 #define CARACTERE       1          // premier démarrage : 0 calme, 1 normal, 2 vif (vivacité du regard et des clignements)
@@ -93,7 +94,7 @@
 // ---- Réseau maison + Home Assistant (réglés dans l'appli ; src/secrets.h facultatif pour pré-remplir) ---
 #define NOM_RESEAU      "gloweyes"   // nom sur le réseau : http://gloweyes.local, OTA pio run -t upload --upload-port gloweyes.local
 #ifndef VERSION_RENNE                // le workflow de publication la donne depuis l'étiquette Git (v1.4 -> "1.4")
-#define VERSION_RENNE   "1.5"
+#define VERSION_RENNE   "1.6"
 #endif
 #define DEPOT_GITHUB    "spoof54/GlowEyes"   // mises à jour en ligne : releases de ce dépôt ("" = aucune)
 
