@@ -1,5 +1,5 @@
 // Programmation horaire : jusqu'à NB_PLAGES plages où le renne est allumé (yeux + nez), éteint en dehors.
-// L'heure vient d'Internet (NTP) avec le WiFi maison, sinon du téléphone à chaque ouverture de l'appli GlowDeer ;
+// L'heure vient d'Internet (NTP) avec le WiFi maison, sinon du téléphone à chaque ouverture de l'appli GlowEyes ;
 // elle tient ensuite toute seule, veille profonde comprise, mais se perd si on coupe l'interrupteur.
 // Le renne n'agit qu'au début et à la fin d'une plage : entre les deux, on peut toujours l'allumer ou l'éteindre à la main.
 // Seul (sans WiFi maison ni point d'accès allumé), il dort en veille profonde jusqu'au début de la plage suivante.

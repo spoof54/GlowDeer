@@ -1,6 +1,6 @@
-// GlowDeer : renne aux yeux animés. Deux écrans GC9A01 dans les coupelles d'œil, un ESP32 dans la tête.
+// GlowEyes : renne aux yeux animés. Deux écrans GC9A01 dans les coupelles d'œil, un ESP32 dans la tête.
 // Regard qui se promène (saccades), clignements (parfois doubles), pupille qui respire, nez lumineux,
-// pilotage par le point d'accès GlowDeer (web.h), Home Assistant (reseau.h), programmation horaire (programme.h),
+// pilotage par le point d'accès GlowEyes (web.h), Home Assistant (reseau.h), programmation horaire (programme.h),
 // mise à jour en ligne depuis GitHub (maj.h). Écran de test au démarrage (flèche « haut » + lettre G / D).
 #include <Arduino.h>
 #include <LovyanGFX.hpp>
@@ -40,7 +40,6 @@ static int BANDE = 240;      // hauteur du sprite : 240 si la mémoire le permet
 
 static uint16_t c565(uint8_t r, uint8_t g, uint8_t b) { return lgfx::color565(r, g, b); }
 #define C(x) c565(x)
-static uint16_t BLANC, IRIS, IRIS_BORD, IRIS_CLAIR, PAUPIERE, CILS, CR_F, CR_I, CR_IB, PAUP_BORD;
 
 // ------------------------------------------------------------------ état de l'animation
 struct {
@@ -55,33 +54,19 @@ struct {
   uint32_t dernierPassage = 0;
 } E;
 
-// Réglages d'animation (appli, Home Assistant), en % de la valeur d'origine
-static const char* const STYLE_NOMS[] = {"dessin animé", "créateur", "réaliste"};
+// Caractère du regard (appli, Home Assistant) : un seul choix règle la vivacité, l'amplitude et les clignements (en %)
+struct Caractere { const char* nom; uint8_t vivacite, amplitude, clignement; };
+static const Caractere CARACTERES[] = {{"calme", 55, 75, 60}, {"normal", 100, 100, 100}, {"vif", 170, 125, 150}};
+static const int NB_CARACTERES = 3;
+static const char* const STYLES[] = {"réaliste", "manga", "chibi"};
 static const int NB_STYLES = 3;
-struct {
-  uint8_t style = STYLE;
-  uint8_t vivacite = ANIM_VIVACITE;      // 30..200 : fréquence des mouvements du regard
-  uint8_t amplitude = ANIM_AMPLITUDE;    // 40..140 : jusqu'où regarde l'œil
-  uint8_t clignement = ANIM_CLIGNEMENT;  // 30..250 : fréquence des clignements
-  uint8_t pupille = ANIM_PUPILLE;        // 70..130 : taille de la pupille
-} A;
+struct { uint8_t caractere = CARACTERE; uint8_t vivacite = 100, amplitude = 100, clignement = 100; uint8_t style = STYLE_YEUX; } A;
+void choisirCaractere(int i) {
+  A.caractere = constrain(i, 0, NB_CARACTERES - 1);
+  A.vivacite = CARACTERES[A.caractere].vivacite; A.amplitude = CARACTERES[A.caractere].amplitude; A.clignement = CARACTERES[A.caractere].clignement;
+}
 
 static float lisse(float u) { u = constrain(u, 0.f, 1.f); return u * u * (3 - 2 * u); }
-
-void majRegard(uint32_t t) {                                           // styles 0 et 1
-  if (t >= E.prochainRegard) {
-    const float k = A.amplitude / 100.f;
-    E.sx = E.gx; E.sy = E.gy;
-    if (random(100) < 35) { E.tx = k * random(REGARD_MAX / 3, REGARD_MAX); E.ty = -k * random(0, REGARD_MAX / 2); }   // regarde devant
-    else { float a = random(0, 628) / 100.f, r = k * random(0, REGARD_MAX); E.tx = r * cosf(a); E.ty = r * sinf(a) * 0.75f; }
-    E.tx = constrain(E.tx, -REGARD_MAX, REGARD_MAX); E.ty = constrain(E.ty, -REGARD_MAX, REGARD_MAX);
-    E.t0 = t; E.duree = 60 + random(90);
-    E.prochainRegard = t + E.duree + random(500, 3200) * 100 / A.vivacite;
-    if (random(100) < 20 && E.clign < 0) E.prochainClign = t;                            // cligne parfois en bougeant
-  }
-  float u = lisse((t - E.t0) / float(E.duree));
-  E.gx = E.sx + (E.tx - E.sx) * u; E.gy = E.sy + (E.ty - E.sy) * u;
-}
 
 void majPaupieres(uint32_t t, float repos) {
   const uint16_t FERME = 75, TENU = 35, OUVRE = 150;
@@ -98,61 +83,7 @@ void majPaupieres(uint32_t t, float repos) {
   }
 }
 
-// ------------------------------------------------------------------ dessin (une image, poussée sur les deux écrans)
-// sens = +1 ou -1 : les écrans regardent sur les côtés, l'œil droit est dessiné en miroir pour que
-// les deux pupilles partent ensemble vers l'avant du renne (gx > 0 = vers l'avant).
-// oy = haut de la bande dessinée (0 si le sprite fait tout l'écran).
-void dessinerOeil(uint32_t t, int sens, LGFX_Device* ecran) {
-  for (int oy = 0; oy < 240; oy += BANDE) {
-    const int cx = CENTRE_X, cy = CENTRE_Y - oy;
-    img.fillScreen(BLANC);
-    int ix = cx + sens * lroundf(E.gx), iy = cy + lroundf(E.gy);
-    img.fillCircle(ix, iy, IRIS_R, IRIS_BORD);
-    img.fillCircle(ix, iy, IRIS_R - 5, IRIS);
-    img.fillCircle(ix, iy + 10, IRIS_R - 20, IRIS_CLAIR);               // reflet bas de l'iris
-    img.fillCircle(ix, iy + 4, IRIS_R - 24, IRIS);
-    float resp = 1.0f + 0.07f * sinf(t / 1400.0f);                       // la pupille respire
-    img.fillCircle(ix, iy, lroundf(PUPILLE_R * resp * A.pupille / 100), TFT_BLACK);
-    img.fillEllipse(ix + sens * 19, iy - 21, 13, 11, TFT_WHITE);        // reflets (symétriques d'un œil à l'autre)
-    img.fillCircle(ix - sens * 16, iy + 18, 5, TFT_WHITE);
-    const int RB = 260;                                                  // paupières : grands cercles
-    int yh = 6 - oy + lroundf(E.paupiere * 168);
-    int yb = 236 - oy - lroundf(E.paupiere * 62 + E.sourire * 45);
-    img.fillCircle(cx, yh - RB, RB + 5, CILS);
-    img.fillCircle(cx, yh - RB, RB, PAUPIERE);
-    img.fillCircle(cx, yb + RB, RB + 2, CILS);
-    img.fillCircle(cx, yb + RB, RB, PAUPIERE);
-    img.pushSprite(ecran, 0, oy);
-  }
-}
-
-// Style « créateur » : l'œil sombre remplit toute la fenêtre de la coupelle. Le regard déplace l'iris et la pupille,
-// les reflets restent presque fixes (ils suivent la lumière), ce qui donne l'effet d'œil brillant et bombé sous le dôme.
-void dessinerCreateur(uint32_t t, int sens, LGFX_Device* ecran) {
-  for (int oy = 0; oy < 240; oy += BANDE) {
-    const int cx = CENTRE_X, cy = CENTRE_Y - oy;
-    const float k = CR_REGARD_MAX / float(REGARD_MAX);
-    int ix = cx + sens * lroundf(E.gx * k), iy = cy + lroundf(E.gy * k);
-    img.fillScreen(CR_F);
-    img.fillCircle(ix, iy + 8, CR_IRIS_R, CR_IB);                         // bas de l'iris plus clair
-    img.fillCircle(ix, iy - 6, CR_IRIS_R - 6, CR_I);
-    float resp = 1.0f + 0.06f * sinf(t / 1400.0f);
-    img.fillCircle(ix, iy, lroundf(CR_PUPILLE_R * resp * A.pupille / 100), CR_F);
-    int hx = cx + sens * lroundf(E.gx * k * 0.25f), hy = cy + lroundf(E.gy * k * 0.25f);   // reflet en arc
-    float a0 = sens > 0 ? 262 : 278 - 62, a1 = a0 + 62;                      // 0° = 3 h, sens horaire
-    img.fillArc(hx, hy, 70, 92, a0, a1, TFT_WHITE);
-    for (float a : {a0, a1}) img.fillCircle(hx + lroundf(81 * cosf(a * DEG_TO_RAD)), hy + lroundf(81 * sinf(a * DEG_TO_RAD)), 11, TFT_WHITE);
-    img.fillCircle(hx - sens * 40, hy + 46, 9, TFT_WHITE);                 // petit point
-    const int RB = 260;                                                    // paupières beige
-    int yh = -14 - oy + lroundf(E.paupiere * 186);
-    int yb = 254 - oy - lroundf(E.paupiere * 70 + E.sourire * 50);
-    img.fillCircle(cx, yh - RB, RB + 3, PAUP_BORD); img.fillCircle(cx, yh - RB, RB, PAUPIERE);
-    img.fillCircle(cx, yb + RB, RB + 3, PAUP_BORD); img.fillCircle(cx, yb + RB, RB, PAUPIERE);
-    img.pushSprite(ecran, 0, oy);
-  }
-}
-
-// ------------------------------------------------------------------ style 2 « réaliste » (même rendu que outils/oeil_realiste.py)
+// ------------------------------------------------------------------ dessin de l'œil réaliste (même rendu que outils/oeil_realiste.py)
 // Blanc de l'œil fixe (le globe), iris texturé qui glisse dessus : au repos il est décalé vers l'avant et le bas,
 // d'où le croissant blanc en haut à l'arrière, qui s'élargit quand le renne regarde devant et disparaît quand il regarde
 // en arrière. Reflets de cornée attachés à l'iris, paupières beige à bord arrondi, ombre portée sous la paupière haute.
@@ -208,9 +139,25 @@ void teinteRGB(uint8_t r, uint8_t g, uint8_t b) {                     // teinte 
   appliquerTeinte(t9);
 }
 
+// Profil : la même appli et le même firmware servent à plusieurs créatures (choisies dans l'appli, Réglages)
+// face : yeux devant (lapin) -> les deux yeux regardent du même côté, même image sur les deux écrans ;
+// sinon yeux sur les côtés (renne) -> l'œil droit est en miroir, les deux pupilles partent ensemble vers le nez.
+struct Creature { const char* nom; uint8_t paup[3], bord[3]; bool face; };   // paupières : couleur de la pièce autour de l'œil
+static const Creature CREATURES[] = {{"renne", {TX_PAUP}, {TX_PAUP_BORD}, false}, {"lapin", {238, 232, 226}, {176, 160, 150}, true}};
+static const int NB_CREATURES = 2;
+struct { uint8_t creature = CREATURE; String nom = PA_NOM; } PR;
+const char* nomAppareil() { return PR.nom.c_str(); }
+bool yeuxDeFace() { return CREATURES[PR.creature % NB_CREATURES].face; }
+static int sensD() { return yeuxDeFace() ? SENS_G : SENS_D; }          // sens de l'œil droit selon la créature
+String nomReseau() {                                                   // « Mon Renne » -> monrenne (http://monrenne.local)
+  String s; for (char c : PR.nom) { if (isalnum(c)) s += (char)tolower(c); }
+  return s.length() ? s : String(NOM_RESEAU);
+}
+
 void preparerStyle2() {
   for (int x = 0; x < 240; x++) { float dx = x + 0.5f - 120; PROF4[x] = lroundf(4 * (RB - sqrtf(RB * RB - dx * dx))); }
-  const float P[3] = {TX_PAUP}, PB[3] = {TX_PAUP_BORD};
+  const Creature& cr = CREATURES[PR.creature % NB_CREATURES];
+  const float P[3] = {(float)cr.paup[0], (float)cr.paup[1], (float)cr.paup[2]}, PB[3] = {(float)cr.bord[0], (float)cr.bord[1], (float)cr.bord[2]};
   for (int q = 0; q < LID_N; q++) {
     float dd = (q - 4) / 4.f;
     LID_A[q] = lroundf(255 * lisse((dd + 0.8f) / 1.6f));
@@ -245,14 +192,17 @@ void majRegard2(float t) {
   if (t >= R2.prochain) {
     const float k = A.amplitude / 100.f;
     float cx, cy;
-    if (hasard(0, 1) < 0.35f) { cx = hasard(6, 16); cy = hasard(-8, 2); }            // vers l'avant, vers le passant
+    if (hasard(0, 1) < 0.35f) {                                                       // vers le passant
+      if (yeuxDeFace()) { cx = hasard(-4, 4); cy = hasard(-4, 3); }                   // yeux devant : droit devant
+      else { cx = hasard(6, 16); cy = hasard(-8, 2); }                                // yeux sur les côtés : vers le nez
+    }
     else { float a = hasard(0, 6.283f), m = hasard(4, 17); cx = m * cosf(a); cy = 0.8f * m * sinf(a); }
     cx = constrain(cx * k, -24.f, 24.f); cy = constrain(cy * k, -20.f, 20.f);
     float amp = hypotf(cx - E.gx, cy - E.gy);
     R2.dx = E.gx; R2.dy = E.gy; R2.cx = cx; R2.cy = cy; R2.t0 = t; R2.duree = 0.02f + 0.0066f * amp;
     R2.prochain = t + R2.duree + hasard(0.35f, 2.6f) * 100 / A.vivacite; R2.micro = t + R2.duree + hasard(0.15f, 0.5f);
     if (hasard(0, 1) < 0.18f && E.clign < 0) E.prochainClign = millis();
-    if (hasard(0, 1) < 0.3f) R2.pupC = hasard(40, 54) * A.pupille / 100;
+    if (hasard(0, 1) < 0.3f) R2.pupC = hasard(40, 54);
   }
   float u = constrain((t - R2.t0) / R2.duree, 0.f, 1.f);
   float k = 1 - (1 - u) * (1 - u) * (1 - u) + 0.08f * sinf(PI * u) * u;
@@ -286,7 +236,7 @@ static void communDebut() {
   if (modeCommun) return;
   modeCommun = true;
   ecranG.setRotation(ROTATION_G);                                      // oublie la fenêtre mémorisée : tout sera renvoyé
-  ecranD.setRotation(SENS_D != SENS_G ? (((ROTATION_D + 2) & 3) | 4) : ROTATION_D);   // miroir horizontal matériel
+  ecranD.setRotation(sensD() != SENS_G ? (((ROTATION_D + 2) & 3) | 4) : ROTATION_D);   // miroir horizontal matériel
 }
 static void communFin() {                                              // avant tout dessin séparé d'un écran
   finCommun();
@@ -367,19 +317,12 @@ static void IRAM_ATTR calculerBande(uint16_t* buf, int oy, int fin, const Cadre&
   }
 }
 
-// lesDeux : l'image part aussi vers l'œil droit (en miroir), pour ne la calculer qu'une fois
-void dessinerRealiste(float t, int sens, LGFX_Device* ecran, float haut, float bas, bool lesDeux = false) {
-  uint32_t t0 = micros();
-  const int H = BANDE / 2, R = TX_R, D = 2 * R;
-  Cadre c;
-  c.sens = sens;
-  c.ix = 120 - sens * lroundf(E.gx + TX_OFF_X); c.iy = 120 + lroundf(E.gy + TX_OFF_Y);
-  const float pup = R2.pup + 1.2f * sinf(t * 2.9f) + 0.6f * sinf(t * 7.3f);
-  c.p_in = (int)floorf(4 * (pup - 1) * (pup - 1)); c.p_out = (int)ceilf(4 * (pup + 1) * (pup + 1));
-  c.n_pup = min((int)sizeof(PUP_A), ((c.p_out - c.p_in) >> 2) + 1);
-  for (int k = 0; k < c.n_pup; k++) PUP_A[k] = min(255L, lroundf(256 * (1 - lisse((sqrtf((float)(c.p_in + 4 * k + 2)) * 0.5f - pup + 1) / 2))));
-  c.yh4 = lroundf(4 * (8 + haut * 284 + 0.35f * E.gy)); c.yb4 = lroundf(4 * (258 - bas * 80 + 0.15f * E.gy));
-  if (sens > 0) { c.cu0 = CO_U0; c.cu1 = CO_U1; } else { c.cu0 = D - 1 - CO_U1; c.cu1 = D - 1 - CO_U0; }
+// Envoi d'une image calculée par bandes (calc remplit les lignes [oy, fin) du tampon), sur un écran ou les deux.
+// lesDeux : l'image part aussi vers l'œil droit (en miroir pour le renne), pour ne la calculer qu'une fois.
+static uint32_t tCalc0 = 0;
+static void envoyerImage(int sens, LGFX_Device* ecran, bool lesDeux, void (*calc)(uint16_t*, int, int)) {
+  const int H = BANDE / 2;
+  uint32_t t0 = tCalc0;
 #if ENVOI_COMMUN
   if (lesDeux) communDebut(); else communFin();
 #else
@@ -389,16 +332,16 @@ void dessinerRealiste(float t, int sens, LGFX_Device* ecran, float haut, float b
   for (int oy = 0; oy < 240; oy += H) {
     const int fin = min(240, oy + H);
     uint16_t* buf = tampon(iT);
-    calculerBande(buf, oy, fin, c);
+    calc(buf, oy, fin);
     uint32_t t1 = micros(); usCalc += t1 - t0;
     const int h = fin - oy;
     if (modeCommun) {                                                  // un seul envoi vers les deux écrans
       finCommun(); envoyerCommun(oy, h, buf); iT ^= 1;
-    } else if (lesDeux) {                                              // sans envoi commun : copie en miroir puis 2 envois
+    } else if (lesDeux) {                                              // sans envoi commun : copie (en miroir) puis 2 envois
       finDMA(enCours);
       envoyerDMA(ecran, oy, h, buf); enCours = ecran;
       uint16_t* b2 = tampon(1);
-      if (SENS_D != sens) for (int y = 0; y < h; y++) { const uint16_t* l = buf + y * 240; uint16_t* m = b2 + y * 240; for (int x = 0; x < 240; x++) m[x] = l[239 - x]; }
+      if (sensD() != sens) for (int y = 0; y < h; y++) { const uint16_t* l = buf + y * 240; uint16_t* m = b2 + y * 240; for (int x = 0; x < 240; x++) m[x] = l[239 - x]; }
       else memcpy(b2, buf, h * 240 * 2);
       finDMA(ecran); envoyerDMA(&ecranD, oy, h, b2); enCours = &ecranD;
     } else {
@@ -409,22 +352,33 @@ void dessinerRealiste(float t, int sens, LGFX_Device* ecran, float haut, float b
   finDMA(enCours);                    // l'envoi commun de la dernière bande continue pendant la suite de la boucle :
 }                                     // finCommun() l'attend avant tout autre usage du bus (image suivante, veille)
 
+static Cadre cadreR;
+static void bandeRealiste(uint16_t* buf, int oy, int fin) { calculerBande(buf, oy, fin, cadreR); }
+
+void dessinerRealiste(float t, int sens, LGFX_Device* ecran, float haut, float bas, bool lesDeux = false) {
+  tCalc0 = micros();
+  const int R = TX_R, D = 2 * R;
+  Cadre& c = cadreR;
+  c.sens = sens;
+  c.ix = 120 - sens * lroundf(E.gx + TX_OFF_X); c.iy = 120 + lroundf(E.gy + TX_OFF_Y);
+  const float pup = R2.pup + 1.2f * sinf(t * 2.9f) + 0.6f * sinf(t * 7.3f);
+  c.p_in = (int)floorf(4 * (pup - 1) * (pup - 1)); c.p_out = (int)ceilf(4 * (pup + 1) * (pup + 1));
+  c.n_pup = min((int)sizeof(PUP_A), ((c.p_out - c.p_in) >> 2) + 1);
+  for (int k = 0; k < c.n_pup; k++) PUP_A[k] = min(255L, lroundf(256 * (1 - lisse((sqrtf((float)(c.p_in + 4 * k + 2)) * 0.5f - pup + 1) / 2))));
+  c.yh4 = lroundf(4 * (8 + haut * 284 + 0.35f * E.gy)); c.yb4 = lroundf(4 * (258 - bas * 80 + 0.15f * E.gy));
+  if (sens > 0) { c.cu0 = CO_U0; c.cu1 = CO_U1; } else { c.cu0 = D - 1 - CO_U1; c.cu1 = D - 1 - CO_U0; }
+  envoyerImage(sens, ecran, lesDeux, bandeRealiste);
+}
+
+#include "kawaii.h"        // styles « manga » et « chibi »
+
 void dessiner(uint32_t t) {
-  if (A.style == 2) {
-    const float bas = 0.25f * E.paupiere + 0.5f * E.sourire;          // clin d'œil : œil gauche seulement, la joue remonte
-    if (E.clin > 0) {
-      dessinerRealiste(t / 1000.f, SENS_G, &ecranG, max(E.paupiere, E.clin), bas + 0.3f * E.clin);
-      dessinerRealiste(t / 1000.f, SENS_D, &ecranD, E.paupiere, bas);
-    } else dessinerRealiste(t / 1000.f, SENS_G, &ecranG, E.paupiere, bas, true);   // même image, en miroir
-  } else if (A.style == 1) {
-    communFin();
-    dessinerCreateur(t, SENS_G, &ecranG);
-    dessinerCreateur(t, SENS_D, &ecranD);
-  } else {
-    communFin();
-    dessinerOeil(t, SENS_G, &ecranG);
-    dessinerOeil(t, SENS_D, &ecranD);
-  }
+  if (A.style > 0) { dessinerKawaii(t / 1000.f); return; }
+  const float bas = 0.25f * E.paupiere + 0.5f * E.sourire;            // clin d'œil : œil gauche seulement, la joue remonte
+  if (E.clin > 0) {
+    dessinerRealiste(t / 1000.f, SENS_G, &ecranG, max(E.paupiere, E.clin), bas + 0.3f * E.clin);
+    dessinerRealiste(t / 1000.f, sensD(), &ecranD, E.paupiere, bas);
+  } else dessinerRealiste(t / 1000.f, SENS_G, &ecranG, E.paupiere, bas, true);     // même image, en miroir
 }
 
 void luminosite(uint8_t v) { ledcWrite(PIN_BL, v); }
@@ -483,26 +437,26 @@ void sauver() {
   prefs.putBool("yeux", E.yeuxOn);
   prefs.putBool("nez", N.on); prefs.putUChar("nez_e", N.effet); prefs.putUChar("nez_l", N.lum);
   uint8_t c[3] = {N.r, N.g, N.b}; prefs.putBytes("nez_c", c, 3);
-  uint8_t a[5] = {A.style, A.vivacite, A.amplitude, A.clignement, A.pupille}; prefs.putBytes("anim", a, 5);
+  prefs.putUChar("carac", A.caractere); prefs.putUChar("style", A.style);
 }
 
+#include "progression.h"   // progression des mises à jour sur les yeux
 #include "commandes.h"     // commandes communes appli / Home Assistant
 #include "programme.h"     // plages horaires
 #include "reseau.h"        // WiFi maison, MQTT, NTP
 #include "maj.h"           // mise à jour en ligne (GitHub)
-#include "web.h"           // point d'accès GlowDeer + appli web
+#include "web.h"           // point d'accès GlowEyes + appli web
 
 void charger() {
   prefs.begin("renne", false);
   reseauCharger(); programmeCharger();
+  choisirCaractere(prefs.getUChar("carac", CARACTERE)); A.style = prefs.getUChar("style", STYLE_YEUX) % NB_STYLES;
   if (!prefs.isKey("teinte")) return;                                  // premier démarrage : valeurs de config.h
   teinteIdx = prefs.getChar("teinte", TEINTE_YEUX); prefs.getBytes("perso", teintePerso, 3);
   E.lum = prefs.getUChar("lum", LUMINOSITE); E.yeuxOn = prefs.getBool("yeux", true);
   N.on = prefs.getBool("nez", NEZ_ALLUME); N.effet = prefs.getUChar("nez_e", NEZ_EFFET) % NB_NEZ_EFFETS;
   N.lum = prefs.getUChar("nez_l", NEZ_LUMINOSITE);
   uint8_t c[3]; if (prefs.getBytes("nez_c", c, 3) == 3) { N.r = c[0]; N.g = c[1]; N.b = c[2]; }
-  uint8_t a[5];
-  if (prefs.getBytes("anim", a, 5) == 5) { A.style = a[0] % NB_STYLES; A.vivacite = a[1]; A.amplitude = a[2]; A.clignement = a[3]; A.pupille = a[4]; }
 }
 
 // ------------------------------------------------------------------ veille profonde
@@ -554,9 +508,6 @@ void setup() {
   ecranG.setRotation(ROTATION_G); ecranD.setRotation(ROTATION_D);
   img.setColorDepth(16); img.setPsram(false);
   for (int h : {240, 120, 80, 60, 40}) if (img.createSprite(240, h)) { BANDE = h; break; }    // le plus grand sprite possible
-  BLANC = C(COUL_BLANC); IRIS = C(COUL_IRIS); IRIS_BORD = C(COUL_IRIS_BORD); IRIS_CLAIR = C(COUL_IRIS_CLAIR);
-  PAUPIERE = C(COUL_PAUPIERE); CILS = C(COUL_CILS);
-  CR_F = C(CR_FOND); CR_I = C(CR_IRIS); CR_IB = C(CR_IRIS_BAS); PAUP_BORD = c565(0xA8, 0x90, 0x80);
   charger();
   preparerStyle2();
   if (teinteIdx >= 0) choisirTeinte(teinteIdx); else choisirRGB(teintePerso[0], teintePerso[1], teintePerso[2]);
@@ -571,8 +522,8 @@ void setup() {
   } else { ecranG.sleep(); ecranD.sleep(); }
   E.dernierPassage = millis();
   if (reveilParPIR) { E.prochainClign = millis() + 250; E.sourire = 1; }                 // réveil : petit air content
-  Serial.printf("GlowDeer %s (%s, %lu MHz, %lu ko libres) : sprite 240x%d, batterie %d mV, WiFi maison %s, point d'accès %s\n", VERSION_RENNE, CARTE_NOM,
-                (unsigned long)getCpuFrequencyMhz(), (unsigned long)(ESP.getFreeHeap() / 1024), BANDE, vbat_mV(), reseauConfigure() ? W.ssid.c_str() : "non", paActif() ? PA_NOM : "non");
+  Serial.printf("GlowEyes %s (%s, %lu MHz, %lu ko libres) : sprite 240x%d, batterie %d mV, WiFi maison %s, point d'accès %s\n", VERSION_RENNE, CARTE_NOM,
+                (unsigned long)getCpuFrequencyMhz(), (unsigned long)(ESP.getFreeHeap() / 1024), BANDE, vbat_mV(), reseauConfigure() ? W.ssid.c_str() : "non", paActif() ? nomAppareil() : "non");
 }
 
 void loop() {
@@ -613,7 +564,7 @@ void loop() {
   }
   majNez(t, !E.endormi);
   if (!yeuxVisibles()) return;
-  if (A.style == 2) majRegard2(t / 1000.f); else majRegard(t);
+  majRegard2(t / 1000.f);
   majPaupieres(t, repos);
   if (E.clinEnCours) {                                                 // clin d'œil : 120 ms fermeture, 180 ms tenu, 220 ms ouverture
     uint32_t d = t - E.tClin;

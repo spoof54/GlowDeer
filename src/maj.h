@@ -1,7 +1,7 @@
 // Mise à jour en ligne depuis GitHub Releases (WiFi maison nécessaire).
 // Chaque version publiée porte, en fichiers joints :
-//   glowdeer.json                {"version": "1.4", "notes": "…"}
-//   glowdeer-<carte>.bin         un firmware par carte (supermini, xiao_c3, xiao_s3, esp32)
+//   gloweyes.json                {"version": "1.4", "notes": "…"}
+//   gloweyes-<carte>.bin         un firmware par carte (supermini, xiao_c3, xiao_s3, esp32)
 // Les liens « releases/latest/download/… » de GitHub pointent toujours sur la dernière version.
 // Fabriqués par le workflow .github/workflows/publier.yml à chaque étiquette vX.Y poussée.
 // Le renne vérifie une fois par jour ; l'installation se lance depuis l'appli ou depuis Home Assistant.
@@ -34,7 +34,7 @@ bool majDisponible() { return M.derniere.length() && compareVersions(M.derniere,
 void remplirMaj(JsonObject d) {
   d["installed_version"] = VERSION_RENNE;
   d["latest_version"] = M.derniere.length() ? M.derniere : String(VERSION_RENNE);
-  d["title"] = "GlowDeer"; d["release_url"] = "https://github.com/" DEPOT_GITHUB "/releases/latest";
+  d["title"] = nomAppareil(); d["release_url"] = "https://github.com/" DEPOT_GITHUB "/releases/latest";
   d["release_summary"] = M.notes.substring(0, 250);
   d["in_progress"] = M.enCours;
 }
@@ -75,7 +75,7 @@ bool majVerifier() {
   if (!reseauConnecte()) { M.erreur = "pas d'Internet (WiFi maison)"; return false; }
   if (!dnsGitHub()) { M.erreur = "github.com introuvable (DNS)"; Serial.println(M.erreur); return false; }
   String corps;
-  esp_http_client_config_t c = configHTTP(URL_DEPOT "glowdeer.json");
+  esp_http_client_config_t c = configHTTP(URL_DEPOT "gloweyes.json");
   c.event_handler = surDonnees; c.user_data = &corps;
   spriteLiberer();
   const String mem = memoire();
@@ -89,7 +89,7 @@ bool majVerifier() {
     Serial.printf("vérification : %s\n", M.erreur.c_str()); return false;
   }
   JsonDocument d;
-  if (deserializeJson(d, corps)) { M.erreur = "glowdeer.json illisible"; return false; }
+  if (deserializeJson(d, corps)) { M.erreur = "gloweyes.json illisible"; return false; }
   M.derniere = d["version"] | ""; M.notes = d["notes"] | ""; M.erreur = "";
   Serial.printf("dernière version : %s (installée %s)\n", M.derniere.c_str(), VERSION_RENNE);
   etatMaj();
@@ -99,22 +99,28 @@ bool majVerifier() {
 void majInstaller() {
   if (!reseauConnecte()) { M.erreur = "pas d'Internet (WiFi maison)"; return; }
   M.enCours = true; etatMaj(); mqtt.loop();
-  const bool yeux = yeuxVisibles();
-  if (yeux) fermerYeux();
-  majNez(0, false);
-  esp_http_client_config_t c = configHTTP(URL_DEPOT "glowdeer-" CARTE_NOM ".bin");
+  progressionDebut();                                                  // les yeux montrent l'avancement
+  esp_http_client_config_t c = configHTTP(URL_DEPOT "gloweyes-" CARTE_NOM ".bin");
   c.timeout_ms = 20000;
   esp_https_ota_config_t o = {};
   o.http_config = &c;
   Serial.println("mise à jour en ligne…");
   spriteLiberer();
   const String mem = memoire();
-  esp_err_t r = esp_https_ota(&o);
-  if (r == ESP_OK) { Serial.println("mise à jour OK, redémarrage"); delay(300); ESP.restart(); }
+  esp_https_ota_handle_t h = nullptr;
+  esp_err_t r = esp_https_ota_begin(&o, &h);
+  if (r == ESP_OK) {
+    const int total = esp_https_ota_get_image_size(h);
+    while ((r = esp_https_ota_perform(h)) == ESP_ERR_HTTPS_OTA_IN_PROGRESS)
+      if (total > 0) progression(min(99LL, esp_https_ota_get_image_len_read(h) * 100LL / total));
+    if (r == ESP_OK && !esp_https_ota_is_complete_data_received(h)) r = ESP_FAIL;
+    if (r == ESP_OK) r = esp_https_ota_finish(h); else esp_https_ota_abort(h);
+  }
+  if (r == ESP_OK) { Serial.println("mise à jour OK, redémarrage"); progressionFin(true); ESP.restart(); }
   spriteRendre();
   M.erreur = String(esp_err_to_name(r)) + " (" + mem + ")"; M.enCours = false; etatMaj();
   Serial.printf("mise à jour : échec %s\n", M.erreur.c_str());
-  if (yeux) ouvrirYeux();
+  progressionFin(false);
 }
 
 void majBoucle() {

@@ -1,4 +1,4 @@
-// Commandes communes à Home Assistant (MQTT) et à l'appli web GlowDeer : même JSON des deux côtés.
+// Commandes communes à Home Assistant (MQTT) et à l'appli web GlowEyes : même JSON des deux côtés.
 //   yeux : {"state":"ON"|"OFF", "brightness":8..255, "effect":"brun"|..., "color":{"r":..,"g":..,"b":..}}
 //   nez  : {"state":"ON"|"OFF", "brightness":1..255, "effect":"pulsation"|..., "color":{"r":..,"g":..,"b":..}}
 #pragma once
@@ -31,22 +31,20 @@ void remplirYeux(JsonObject d) {
   d["effect"] = teinteIdx >= 0 ? TEINTE_NOM[teinteIdx] : "personnalisée";
 }
 
-// animation : {"style": 0..2 ou "réaliste"…, "vivacite": 30..200, "amplitude": 40..140, "clignement": 30..250, "pupille": 70..130}
+// animation : {"caractere": 0..2 ou "calme" | "normal" | "vif", "style": 0..2 ou "réaliste" | "manga" | "chibi"}
 void etatAnim();
 void commandeAnim(JsonVariantConst d) {
+  if (d["caractere"].is<int>()) choisirCaractere(d["caractere"].as<int>());
+  else if (d["caractere"].is<const char*>())
+    for (int i = 0; i < NB_CARACTERES; i++) if (strcmp(d["caractere"], CARACTERES[i].nom) == 0) choisirCaractere(i);
   if (d["style"].is<int>()) A.style = constrain(d["style"].as<int>(), 0, NB_STYLES - 1);
-  else if (d["style"].is<const char*>()) for (int i = 0; i < NB_STYLES; i++) if (strcmp(d["style"], STYLE_NOMS[i]) == 0) A.style = i;
-  if (d["vivacite"].is<int>()) A.vivacite = constrain(d["vivacite"].as<int>(), 30, 200);
-  if (d["amplitude"].is<int>()) A.amplitude = constrain(d["amplitude"].as<int>(), 40, 140);
-  if (d["clignement"].is<int>()) A.clignement = constrain(d["clignement"].as<int>(), 30, 250);
-  if (d["pupille"].is<int>()) A.pupille = constrain(d["pupille"].as<int>(), 70, 130);
-  R2.prochain = 0; E.prochainRegard = 0;                                // nouveau regard tout de suite
+  else if (d["style"].is<const char*>()) for (int i = 0; i < NB_STYLES; i++) if (strcmp(d["style"], STYLES[i]) == 0) A.style = i;
+  R2.prochain = 0;                                                      // nouveau regard tout de suite
   sauver(); etatAnim();
 }
 
 void remplirAnim(JsonObject d) {
-  d["style"] = A.style; d["style_nom"] = STYLE_NOMS[A.style];
-  d["vivacite"] = A.vivacite; d["amplitude"] = A.amplitude; d["clignement"] = A.clignement; d["pupille"] = A.pupille;
+  d["caractere"] = A.caractere; d["caractere_nom"] = CARACTERES[A.caractere].nom; d["style"] = A.style; d["style_nom"] = STYLES[A.style];
 }
 
 void remplirNez(JsonObject d) {
