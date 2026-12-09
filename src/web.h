@@ -3,6 +3,7 @@
 //   sinon http://192.168.4.1. Avec le WiFi maison : http://glowdeer.local ou l'adresse IP du renne.
 // Le point d'accès reste allumé PA_DUREE_MIN minutes après la mise sous tension ou le réveil,
 // et tant qu'un téléphone y est connecté. Il coûte ≈ 80 mA : 0 = toujours allumé (renne sur secteur).
+// Avec une batterie externe (réglage de l'appli), il reste toujours allumé : ce courant l'empêche de se couper.
 // Avec le WiFi maison, l'appli reste joignable sur le réseau de la maison même quand le point d'accès est coupé.
 #pragma once
 #include <WebServer.h>
@@ -38,7 +39,7 @@ static void envoyerEtat() {
   JsonArray e = d["effets"].to<JsonArray>(); for (int i = 0; i < NB_NEZ_EFFETS; i++) e.add(NEZ_EFFETS[i]);
   JsonArray s = d["styles"].to<JsonArray>(); for (int i = 0; i < NB_STYLES; i++) s.add(STYLE_NOMS[i]);
   if (PIN_VBAT >= 0) d["batterie"] = vbat_mV();
-  d["pa_min"] = PA_DUREE_MIN; d["pa"] = paOn;
+  d["pa_min"] = batterieExterne() ? 0 : PA_DUREE_MIN; d["pa"] = paOn;
   String out; serializeJson(d, out);
   srv.sendHeader("Cache-Control", "no-store");
   srv.send(200, "application/json", out);
@@ -114,10 +115,14 @@ void paDemarrer() {
 #if PA_ACTIF
   WiFi.softAP(PA_NOM, strlen(PA_MDP) >= 8 ? PA_MDP : nullptr, 6, 0, 4);
   delay(100);
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 4, 2)
+  WiFi.AP.enableDhcpCaptivePortal();                                 // option DHCP 114 : le téléphone ouvre la page dès la connexion
+#endif
   dns.setErrorReplyCode(DNSReplyCode::NoError);
   dns.start(53, "*", WiFi.softAPIP());
   if (!reseauConfigure()) MDNS.begin(NOM_RESEAU);                    // avec le WiFi maison, ArduinoOTA le lance déjà
   paOn = true; tDernierUsage = millis();
+  if (batterieExterne()) WiFi.setSleep(false);
   Serial.printf("point d'accès %s : http://%s\n", PA_NOM, WiFi.softAPIP().toString().c_str());
 #endif
   if (paOn || reseauConfigure()) demarrerServeur();
@@ -138,7 +143,7 @@ void paBoucle() {
   if (paOn) {
     dns.processNextRequest();
     if (WiFi.softAPgetStationNum() > 0) tDernierUsage = millis();
-    if (PA_DUREE_MIN > 0 && millis() - tDernierUsage > PA_DUREE_MIN * 60000UL) paArreter();
+    if (PA_DUREE_MIN > 0 && !batterieExterne() && millis() - tDernierUsage > PA_DUREE_MIN * 60000UL) paArreter();
   }
   if (srvOn) srv.handleClient();
 }

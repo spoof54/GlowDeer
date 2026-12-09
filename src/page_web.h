@@ -120,6 +120,8 @@ border:1px solid var(--line);border-radius:10px;padding:10px;font-size:15px}
 <div class="f"><label>Port</label><input type="number" id="mport"></div></div>
 <div class="two"><div class="f"><label data-t="user"></label><input type="text" id="muser" autocomplete="off"></div>
 <div class="f"><label data-t="pass"></label><input type="password" id="mpass" autocomplete="new-password"></div></div>
+<div class="row" style="margin-top:12px"><span data-t="batExt"></span><label class="tog"><input type="checkbox" id="batExt"><span></span></label></div>
+<p class="note" data-t="batHint"></p>
 <div class="btns"><button class="btn" id="netForget" data-t="forget"></button><button class="btn main" id="netSave" data-t="saveRestart"></button></div>
 <div class="note" data-t="netNote"></div>
 </details>
@@ -146,7 +148,7 @@ netNote:"Le WiFi maison donne l'heure exacte, les mises à jour en ligne et Home
 kept:'inchangé',netOk:'Connecté à',netNo:'Pas de WiFi maison',netTry:'Connexion à',mqttOk:'MQTT connecté',mqttNo:'MQTT non connecté',
 restart:'Le renne redémarre…',upd:'Mise à jour',check:'Vérifier',install:'Installer',upload:'Envoyer un fichier .bin',
 ver:'Version installée',board:'carte',latest:'Dernière version',uptodate:'à jour',needNet:'La mise à jour en ligne demande le WiFi maison.',
-updating:'Mise à jour en cours, le renne va redémarrer…',done:'Mis à jour, redémarrage…',fail:'Échec : ',hot:'Point d\'accès',always:'toujours allumé',
+updating:'Mise à jour en cours, le renne va redémarrer…',done:'Mis à jour, redémarrage…',fail:'Échec : ',hot:'Point d\'accès',always:'toujours allumé',batExt:'Alimenté par une batterie externe USB',batHint:'Jamais de veille profonde et point d\'accès toujours allumé : une batterie externe se coupe si le renne consomme trop peu. Redémarre le renne.',
 min:'min sans téléphone puis coupé'}
 :{eyes:'Eyes',nose:'Nose',bright:'Brightness',blink:'Blink',wink:'Wink',effect:'Effect',custom:'custom',
 on:'connected',off:'offline',batt:'Battery',anim:'Animation',style:'Eye style',reset:'Defaults',
@@ -160,7 +162,7 @@ netNote:'Home WiFi gives exact time, online updates and Home Assistant (MQTT aut
 kept:'unchanged',netOk:'Connected to',netNo:'No home WiFi',netTry:'Connecting to',mqttOk:'MQTT connected',mqttNo:'MQTT not connected',
 restart:'Restarting…',upd:'Update',check:'Check',install:'Install',upload:'Upload a .bin file',
 ver:'Installed version',board:'board',latest:'Latest version',uptodate:'up to date',needNet:'Online update needs home WiFi.',
-updating:'Updating, the reindeer will restart…',done:'Updated, restarting…',fail:'Failed: ',hot:'Hotspot',always:'always on',
+updating:'Updating, the reindeer will restart…',done:'Updated, restarting…',fail:'Failed: ',hot:'Hotspot',always:'always on',batExt:'Powered by a USB power bank',batHint:'No deep sleep and hotspot always on: a power bank shuts off when the reindeer draws too little. Restarts the reindeer.',
 min:'min without a phone, then off'};
 const EN={brun:'brown',noisette:'hazel',vert:'green',bleu:'blue',gris:'grey',violet:'violet',rose:'pink',or:'gold',
 fixe:'steady',pulsation:'pulse',clignote:'blink',scintille:'flicker','arc-en-ciel':'rainbow',
@@ -241,7 +243,8 @@ let s=r.ssid?(r.connecte?`<span class="dot ok"></span>${T.netOk} <b>${r.ssid}</b
 if(r.hote)s+=`<br><span class="dot ${r.mqtt?'ok':''}"></span>${r.mqtt?T.mqttOk:T.mqttNo} (${r.hote})`;
 s+=`<br>${T.hot} <b>${S.nom}</b> : ${S.pa_min>0?S.pa_min+' '+T.min:T.always}`;$('netState').innerHTML=s;
 if(K.r!==(K.r=JSON.stringify([r.ssid,r.hote,r.port,r.util]))){$('ssid').value=r.ssid;$('mhost').value=r.hote;$('mport').value=r.port;$('muser').value=r.util;
-$('wpass').placeholder=r.mdp_ok?T.kept:'';$('mpass').placeholder=r.mqmdp_ok?T.kept:''}}
+$('wpass').placeholder=r.mdp_ok?T.kept:'';$('mpass').placeholder=r.mqmdp_ok?T.kept:''}
+$('batExt').checked=!!r.bat_ext}
 function drawUpd(){const m=S.maj;let s=`${T.ver} <b>${S.version}</b> (${T.board} ${S.carte})`;
 if(m.derniere)s+=`<br>${T.latest} <b>${m.derniere}</b>${m.dispo?'':' · '+T.uptodate}`;
 if(m.notes&&m.dispo)s+=`<br>${m.notes.replace(/</g,'&lt;')}`;if(m.erreur)s+=`<br><span style="color:#ff8a7a">${m.erreur}</span>`;
@@ -267,6 +270,7 @@ setTimeout(()=>{busy=0;location.reload()},9000)}catch(e){busy--;err(T.off)}}
 $('netSave').onclick=()=>saveNet({ssid:$('ssid').value.trim(),mdp:$('wpass').value,hote:$('mhost').value.trim(),port:+$('mport').value||1883,
 util:$('muser').value.trim(),mqmdp:$('mpass').value});
 $('netForget').onclick=()=>saveNet({ssid:'',hote:''});
+$('batExt').onchange=e=>saveNet({bat_ext:e.target.checked});
 $('updCheck').onclick=()=>post('/maj/verifier');
 $('updInstall').onclick=async()=>{await post('/maj/installer');err(T.updating);setTimeout(()=>location.reload(),60000)};
 $('maj').onchange=e=>{const f=e.target.files[0];if(!f)return;const fd=new FormData();fd.append('f',f,f.name);

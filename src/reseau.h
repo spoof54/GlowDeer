@@ -36,7 +36,8 @@
 #define MQTT_MDP ""
 #endif
 
-struct { String ssid, mdp, hote, util, mqmdp; uint16_t port = MQTT_PORT; } W;
+struct { String ssid, mdp, hote, util, mqmdp; uint16_t port = MQTT_PORT; bool batExt = BATTERIE_EXTERNE; } W;
+bool batterieExterne() { return W.batExt; }
 static WiFiClient wifiClient;
 static PubSubClient mqtt(wifiClient);
 static String ID, BASE;
@@ -55,9 +56,10 @@ void reseauCharger() {
   W.ssid = prefs.getString("w_ssid", WIFI_SSID); W.mdp = prefs.getString("w_mdp", WIFI_MDP);
   W.hote = prefs.getString("m_hote", MQTT_HOTE); W.port = prefs.getUShort("m_port", MQTT_PORT);
   W.util = prefs.getString("m_util", MQTT_UTIL); W.mqmdp = prefs.getString("m_mdp", MQTT_MDP);
+  W.batExt = prefs.getBool("alim_ext", BATTERIE_EXTERNE);
 }
 
-// {"ssid", "mdp", "hote", "port", "util", "mqmdp"} : un mot de passe absent ou vide garde l'ancien ; "ssid": "" oublie le WiFi
+// {"ssid", "mdp", "hote", "port", "util", "mqmdp", "bat_ext"} : un mot de passe absent ou vide garde l'ancien ; "ssid": "" oublie le WiFi
 void reseauSauver(JsonVariantConst d) {
   if (d["ssid"].is<const char*>()) { String s = d["ssid"].as<const char*>(); if (s != W.ssid) W.mdp = ""; W.ssid = s; }
   if (d["mdp"].is<const char*>() && strlen(d["mdp"])) W.mdp = d["mdp"].as<const char*>();
@@ -65,15 +67,17 @@ void reseauSauver(JsonVariantConst d) {
   if (d["port"].is<int>()) W.port = d["port"];
   if (d["util"].is<const char*>()) W.util = d["util"].as<const char*>();
   if (d["mqmdp"].is<const char*>() && strlen(d["mqmdp"])) W.mqmdp = d["mqmdp"].as<const char*>();
+  if (d["bat_ext"].is<bool>()) W.batExt = d["bat_ext"];
   prefs.putString("w_ssid", W.ssid); prefs.putString("w_mdp", W.mdp); prefs.putString("m_hote", W.hote);
   prefs.putUShort("m_port", W.port); prefs.putString("m_util", W.util); prefs.putString("m_mdp", W.mqmdp);
+  prefs.putBool("alim_ext", W.batExt);
 }
 
 void remplirReseau(JsonObject d) {                       // jamais les mots de passe
   d["ssid"] = W.ssid; d["mdp_ok"] = W.mdp.length() > 0; d["connecte"] = reseauConnecte();
   d["ip"] = reseauConnecte() ? WiFi.localIP().toString() : "";
   d["hote"] = W.hote; d["port"] = W.port; d["util"] = W.util; d["mqmdp_ok"] = W.mqmdp.length() > 0;
-  d["mqtt"] = mqtt.connected();
+  d["mqtt"] = mqtt.connected(); d["bat_ext"] = W.batExt;
 }
 
 // ------------------------------------------------------------------ MQTT
@@ -183,6 +187,7 @@ void reseauDemarrer() {
   char b[7]; snprintf(b, sizeof b, "%02x%02x%02x", m[3], m[4], m[5]); ID = b; BASE = "glowdeer/" + ID;
   if (!reseauConfigure()) return;
   WiFi.mode(WIFI_STA); WiFi.setHostname(NOM_RESEAU); WiFi.begin(W.ssid.c_str(), W.mdp.c_str());
+  if (W.batExt) WiFi.setSleep(false);                    // batterie externe : radio toujours active, ≈ 80 mA tirés en continu
   mqtt.setServer(W.hote.c_str(), W.port); mqtt.setCallback(recu); mqtt.setBufferSize(1536); mqtt.setSocketTimeout(2);
   ArduinoOTA.setHostname(NOM_RESEAU);
 #ifdef OTA_MDP

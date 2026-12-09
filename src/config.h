@@ -56,6 +56,8 @@
 
 // ---- Écrans ------------------------------------------------------------------------
 #define SPI_FREQ        40000000   // 80000000 possible si les fils font moins de 10 cm
+#define ENVOI_COMMUN    1          // 1 : une seule image envoyée aux deux écrans à la fois (miroir fait par l'écran droit) ;
+                                   // 0 : deux envois, miroir calculé (si l'œil droit affiche n'importe quoi)
 #define ROTATION_G      2          // 0..3, par quart de tour : régler avec l'écran de test
 #define ROTATION_D      2          // (flèche verte vers le haut de la tête)
 #define SENS_G          1          // 1 / -1 : inverser si la pupille part vers l'arrière quand elle devrait aller devant
@@ -109,13 +111,15 @@
 #define PA_ACTIF        1            // 0 = pas de point d'accès
 #define PA_NOM          "GlowDeer"   // nom du WiFi à choisir sur le téléphone
 #define PA_MDP          "glowdeer"   // 8 caractères minimum ; "" = WiFi ouvert (déconseillé : n'importe quel voisin pilote le renne)
+#define BATTERIE_EXTERNE 1          // 1 = alimenté par une batterie externe USB (power bank) : réglable aussi dans l'appli
+                                     // jamais de veille profonde ni de point d'accès coupé, sinon la batterie se coupe (courant trop faible)
 #define PA_DUREE_MIN    20           // coupé après 20 min sans téléphone connecté (≈ 80 mA économisés) ; 0 = toujours allumé
                                      // pour le rallumer : éteindre / rallumer le renne, ou un passage devant l'AM312
 
 // ---- Réseau maison + Home Assistant (réglés dans l'appli ; src/secrets.h facultatif pour pré-remplir) ---
 #define NOM_RESEAU      "glowdeer"   // nom sur le réseau : http://glowdeer.local, OTA pio run -t upload --upload-port glowdeer.local
 #ifndef VERSION_RENNE                // le workflow de publication la donne depuis l'étiquette Git (v1.4 -> "1.4")
-#define VERSION_RENNE   "1.3"
+#define VERSION_RENNE   "1.4"
 #endif
 #define DEPOT_GITHUB    "spoof54/GlowDeer"   // mises à jour en ligne : releases de ce dépôt ("" = aucune)
 
