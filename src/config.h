@@ -119,7 +119,7 @@
 // ---- Réseau maison + Home Assistant (réglés dans l'appli ; src/secrets.h facultatif pour pré-remplir) ---
 #define NOM_RESEAU      "glowdeer"   // nom sur le réseau : http://glowdeer.local, OTA pio run -t upload --upload-port glowdeer.local
 #ifndef VERSION_RENNE                // le workflow de publication la donne depuis l'étiquette Git (v1.4 -> "1.4")
-#define VERSION_RENNE   "1.4"
+#define VERSION_RENNE   "1.4.1"
 #endif
 #define DEPOT_GITHUB    "spoof54/GlowDeer"   // mises à jour en ligne : releases de ce dépôt ("" = aucune)
 

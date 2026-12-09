@@ -47,6 +47,21 @@ static esp_http_client_config_t configHTTP(const char* url) {
   return c;
 }
 
+// La connexion sécurisée à GitHub demande ≈ 45 ko d'un seul tenant : sur le C3, le sprite des yeux (57 ko) les prend.
+// On le rend le temps de l'échange (les yeux restent figés une ou deux secondes), puis on le recrée.
+static void spriteLiberer() { communFin(); img.deleteSprite(); }
+static void spriteRendre() {
+  if (img.getBuffer()) return;
+  for (int h : {240, 120, 80, 60, 40}) if (h <= BANDE && img.createSprite(240, h)) { BANDE = h; return; }
+}
+static String memoire() {
+  return String(ESP.getFreeHeap() / 1024) + " ko libres, bloc " + String(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) / 1024) + " ko";
+}
+static bool dnsGitHub() {                                   // le renne trouve-t-il GitHub ? (sinon : problème de DNS, pas de connexion)
+  IPAddress ip;
+  return WiFi.hostByName("github.com", ip) && ip != IPAddress(0, 0, 0, 0) && ip != WiFi.softAPIP();
+}
+
 static esp_err_t surDonnees(esp_http_client_event_t* e) {
   String* s = (String*)e->user_data;
   if (e->event_id == HTTP_EVENT_ON_CONNECTED) *s = "";    // nouvelle connexion (redirection) : on repart de zéro
@@ -58,14 +73,21 @@ bool majVerifier() {
   M.tVerif = millis() | 1;
   if (!strlen(DEPOT_GITHUB)) { M.erreur = "pas de dépôt"; return false; }
   if (!reseauConnecte()) { M.erreur = "pas d'Internet (WiFi maison)"; return false; }
+  if (!dnsGitHub()) { M.erreur = "github.com introuvable (DNS)"; Serial.println(M.erreur); return false; }
   String corps;
   esp_http_client_config_t c = configHTTP(URL_DEPOT "glowdeer.json");
   c.event_handler = surDonnees; c.user_data = &corps;
+  spriteLiberer();
+  const String mem = memoire();
   esp_http_client_handle_t h = esp_http_client_init(&c);
   esp_err_t r = esp_http_client_perform(h);
   int st = esp_http_client_get_status_code(h);
   esp_http_client_cleanup(h);
-  if (r != ESP_OK || st != 200) { M.erreur = r != ESP_OK ? String(esp_err_to_name(r)) : "GitHub " + String(st); return false; }
+  spriteRendre();
+  if (r != ESP_OK || st != 200) {
+    M.erreur = r != ESP_OK ? String(esp_err_to_name(r)) + " (" + mem + ")" : "GitHub " + String(st);
+    Serial.printf("vérification : %s\n", M.erreur.c_str()); return false;
+  }
   JsonDocument d;
   if (deserializeJson(d, corps)) { M.erreur = "glowdeer.json illisible"; return false; }
   M.derniere = d["version"] | ""; M.notes = d["notes"] | ""; M.erreur = "";
@@ -85,9 +107,12 @@ void majInstaller() {
   esp_https_ota_config_t o = {};
   o.http_config = &c;
   Serial.println("mise à jour en ligne…");
+  spriteLiberer();
+  const String mem = memoire();
   esp_err_t r = esp_https_ota(&o);
   if (r == ESP_OK) { Serial.println("mise à jour OK, redémarrage"); delay(300); ESP.restart(); }
-  M.erreur = esp_err_to_name(r); M.enCours = false; etatMaj();
+  spriteRendre();
+  M.erreur = String(esp_err_to_name(r)) + " (" + mem + ")"; M.enCours = false; etatMaj();
   Serial.printf("mise à jour : échec %s\n", M.erreur.c_str());
   if (yeux) ouvrirYeux();
 }
